@@ -1,7 +1,8 @@
-opencv-python\
-pandas\
-matplotlib\
-scipy\
-numpy\
-pillow\
-pyinstaller}
+customtkinter
+opencv-python
+pandas
+matplotlib
+scipy
+numpy
+pillow
+pyinstaller
