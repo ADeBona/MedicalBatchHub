@@ -32,7 +32,7 @@ This software replaces manual ruler-and-paper measurements with a streamlined, d
 
 You do not need to install Python or know how to code to use this software. Everything runs 100% locally to guarantee patient data privacy.
 
-👉 **[Download the Latest Version Here (Releases Page)](https://github.com/YOUR_USERNAME/YOUR_REPO/releases/latest)**
+👉 **[Download the Latest Version Here (Releases Page)]([https://github.com/YOUR_USERNAME/YOUR_REPO/releases/latest](https://github.com/ADeBona/MedicalBatchHub/releases/tag/v2.0.1))**
 *(Note: Remember to replace the link above with your actual GitHub releases URL!)*
 
 ### For Windows Users
