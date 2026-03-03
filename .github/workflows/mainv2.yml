@@ -1,0 +1,29 @@
+name: Build Windows V2
+on: [push, workflow_dispatch]
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/checkout@v4
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install customtkinter opencv-python==4.8.1.78 pandas matplotlib scipy "numpy<2" pillow pyinstaller
+
+      - name: Build EXE
+        run: |
+          pyinstaller --noconfirm --windowed --name "MedicalBatchHub_V2_Win" --collect-all customtkinter app_v2.py
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MedicalBatchHub_V2_Windows
+          path: dist/MedicalBatchHub_V2_Win/
