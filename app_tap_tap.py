@@ -20,7 +20,7 @@ class ImageTagger(ctk.CTkToplevel):
     def __init__(self, master, img_path, current_idx, total_imgs):
         super().__init__(master)
         self.title(f"Tagging Image {current_idx}/{total_imgs}")
-        self.geometry("500x650") # Leggermente più alta per il terzo menu
+        self.geometry("500x650")
         self.grab_set() 
         
         self.ver_val = ""
@@ -40,7 +40,6 @@ class ImageTagger(ctk.CTkToplevel):
         frame = ctk.CTkFrame(self)
         frame.pack(pady=20, padx=20, fill="x")
         
-        # AGGIUNTO: Menu Versione
         ctk.CTkLabel(frame, text="Version:").grid(row=0, column=0, padx=10, pady=10)
         self.ver_combo = ctk.CTkComboBox(frame, values=["v1", "v2", "v3"])
         self.ver_combo.grid(row=0, column=1, padx=10, pady=10)
@@ -133,70 +132,6 @@ class WaveSummaryWindow(ctk.CTkToplevel):
             canvas.draw()
             canvas.get_tk_widget().pack(fill="both", expand=True, padx=10, pady=10)
 
-class FinalDashboardWindow(ctk.CTkToplevel):
-    def __init__(self, master, patient_id, csv_path, df_agg, df_exec):
-        super().__init__(master)
-        self.title(f"Batch Complete - Patient {patient_id}")
-        self.geometry("900x700")
-        self.grab_set()
-        
-        ctk.CTkLabel(self, text="CLINICAL BATCH DASHBOARD", font=ctk.CTkFont(size=22, weight="bold")).pack(pady=(15, 5))
-        ctk.CTkLabel(self, text=f"Data successfully saved to: {os.path.basename(csv_path)}", text_color="green").pack()
-        
-        txt = ctk.CTkTextbox(self, width=850, height=520, font=("Courier", 13))
-        txt.pack(padx=20, pady=15)
-        
-        insights = "--- SMART CLINICAL INSIGHTS ---\n\n"
-        if not df_exec.empty:
-            dom_sim = df_exec[df_exec['Mode'] == 'DOMINANT']['Similarity_Score'].mean()
-            nd_sim = df_exec[df_exec['Mode'] == 'NON-DOMINANT']['Similarity_Score'].mean()
-            blind_sim = df_exec[df_exec['Mode'] == 'BLIND']['Similarity_Score'].mean()
-            
-            if pd.notna(dom_sim) and pd.notna(nd_sim):
-                diff = dom_sim - nd_sim
-                insights += f"[*] MOTOR CONTROL: Dominant hand averaged {dom_sim:.1f}% vs Non-Dominant {nd_sim:.1f}% (Diff: {diff:+.1f}%).\n"
-            if pd.notna(blind_sim):
-                insights += f"[*] PROPRIOCEPTION: Blind execution averaged {blind_sim:.1f}% shape similarity.\n"
-
-            reps = sorted(df_exec['Repetition'].unique())
-            if len(reps) >= 2:
-                first_rep, last_rep = reps[0], reps[-1]
-                first_sim = df_exec[df_exec['Repetition'] == first_rep]['Similarity_Score'].mean()
-                last_sim = df_exec[df_exec['Repetition'] == last_rep]['Similarity_Score'].mean()
-                if pd.notna(first_sim) and pd.notna(last_sim):
-                    trend = "IMPROVED" if last_sim > first_sim else "DECREASED"
-                    insights += f"[*] TRAJECTORY: Overall similarity {trend} from {first_rep} ({first_sim:.1f}%) to {last_rep} ({last_sim:.1f}%).\n"
-
-            waves = df_exec['Wave_Type'].unique()
-            if len(waves) > 1:
-                wave_errs = df_exec.groupby('Wave_Type')['Total_Errors'].mean()
-                hardest_wave = wave_errs.idxmax()
-                max_err = wave_errs.max()
-                insights += f"[*] TASK DIFFICULTY: Wave '{hardest_wave}' was the most challenging (Avg {max_err:.1f} clinical errors).\n"
-        
-        table = "\n\n--- DETAILED AGGREGATE METRICS ---\n\n"
-        table += f"{'CATEGORY':<22} | {'SIM (%)':<8} | {'AREA':<7} | {'LENGTH':<8} | {'D_RATIO':<7} | {'ERRORS':<6}\n"
-        table += "-" * 75 + "\n"
-        
-        if not df_agg.empty:
-            for _, row in df_agg.iterrows():
-                mode = str(row['Mode']).replace('MEAN_', '')
-                sim = f"{row['Similarity_Score']:.1f}"
-                area = f"{row['Area_cm2']:.1f}"
-                length = f"{row['Length_cm']:.1f}"
-                d_rat = f"{row['Diag_Ratio_Actual']:.2f}"
-                errs = f"{row['Total_Errors']:.1f}"
-                
-                if mode == "GRAND_MEAN_TOTAL":
-                    table += "-" * 75 + "\n"
-                table += f"{mode:<22} | {sim:<8} | {area:<7} | {length:<8} | {d_rat:<7} | {errs:<6}\n"
-
-        txt.insert("0.0", insights + table)
-        txt.configure(state="disabled") 
-        
-        # FIXED EXIT BUTTON
-        ctk.CTkButton(self, text="Exit Application", fg_color="red", hover_color="darkred", command=lambda: [self.master.destroy(), sys.exit(0)]).pack(pady=10)
-
 
 # ==========================================
 # 2. THE OPENCV CLINICAL ENGINE
@@ -209,14 +144,12 @@ class MedicalAnalyzer:
         self.repetition = repetition
         self.wave_type = wave_type
 
-        # AGGIUNTO: Lookup table per calibrazione automatica
         self.ref_lengths_table = {
             'v1': {'w1': 9.3, 'w2': 9.7, 'w3': 10.3, 'w4': 6.4},
             'v2': {'w1': 8.6, 'w2': 9.2, 'w3': 9.7,  'w4': 6.0},
             'v3': {'w1': 8.8, 'w2': 8.9, 'w3': 9.4,  'w4': 5.9}
         }
         
-        # Recupera la lunghezza reale in cm. Fallback a 10.0 se i dati inseriti sono errati.
         self.real_ref_length_cm = self.ref_lengths_table.get(version, {}).get(wave_type, 10.0)
 
         h, w = self.original.shape[:2]
@@ -231,7 +164,6 @@ class MedicalAnalyzer:
         self.total_h = new_h
         self.display = np.zeros((self.total_h, self.total_w, 3), dtype=np.uint8)
 
-        # RIMOSSA LA CALIBRAZIONE (Si parte diretti da REFERENCE)
         self.states = ["REFERENCE", "DOMINANT", "NON-DOMINANT", "BLIND"]
         self.state_idx = 0
         
@@ -339,7 +271,6 @@ class MedicalAnalyzer:
         cv2.putText(self.display, f"PHASE: {mode}", (x, y+55), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (0,0,150), 2)
         y += 85
         
-        # Istruzioni semplificate
         if len(self.clicks) < 2:
             instr = "1. Click START and END of wave (Len)"
             if mode == "REFERENCE":
@@ -390,7 +321,6 @@ class MedicalAnalyzer:
             if x < self.img_scaled.shape[1]:
                 if len(self.clicks) < 6:
                     self.clicks.append((x, y))
-                    # CALIBRAZIONE AUTOMATICA SULLA REFERENCE
                     if self.states[self.state_idx] == "REFERENCE" and len(self.clicks) == 2:
                         dist_px = math.dist(self.clicks[0], self.clicks[1]) or 1
                         self.calib_px_to_cm = self.real_ref_length_cm / dist_px
@@ -461,16 +391,16 @@ class BatchManager:
             err.title("Error")
             err.geometry("300x150")
             err.grab_set()
-            ctk.CTkLabel(err, text=f"Nessuna immagine trovata in:\n{os.path.basename(self.folder)}", text_color="red").pack(pady=30)
+            ctk.CTkLabel(err, text=f"No images found in:\n{os.path.basename(self.folder)}", text_color="red").pack(pady=30)
             ctk.CTkButton(err, text="OK", command=err.destroy).pack()
             self.master.wait_window(err)
-            self.master.quit()
+            self.master.reset_ui()
+            self.master.deiconify()
             return
             
         total = len(self.image_files)
         
         for idx, img_path in enumerate(self.image_files):
-            # 1. Tagger Window
             tagger = ImageTagger(self.master, img_path, idx+1, total)
             self.master.wait_window(tagger)
             
@@ -481,27 +411,29 @@ class BatchManager:
             if not ver or not rep or not wav: 
                 continue
                 
-            # 2. OpenCV Analysis
             analyzer = MedicalAnalyzer(img_path, self.patient_id, ver, rep, wav)
             res = analyzer.run()
             self.all_data.extend(res)
             
-            # 3. Wave Summary Window
             summary = WaveSummaryWindow(self.master, self.patient_id, wav, rep, res, analyzer.wave_shapes, idx+1, total)
             self.master.wait_window(summary) 
             
-        # 4. Aggiunge le statistiche aggregate e salva
-        result = self.calculate_aggregates_and_save()
+        result = self.calculate_aggregates()
         
-        # 5. Schermata finale
         if result:
-            csv_path, df_agg, df_exec = result
-            final_dash = FinalDashboardWindow(self.master, self.patient_id, csv_path, df_agg, df_exec)
+            df_raw, df_agg, df_exec = result
+            final_dash = FinalDashboardWindow(self.master, self.patient_id, df_raw, df_agg, df_exec)
             self.master.wait_window(final_dash)
             
-        self.master.quit()
+        # TASTO RESTART: Riavvia o chiudi in base a cosa ha cliccato l'utente
+        if getattr(self.master, 'wants_restart', False):
+            self.master.reset_ui()
+            self.master.deiconify()
+        else:
+            self.master.quit()
+            sys.exit(0)
 
-    def calculate_aggregates_and_save(self):
+    def calculate_aggregates(self):
         if not self.all_data: return None
         
         df = pd.DataFrame(self.all_data)
@@ -538,23 +470,173 @@ class BatchManager:
             agg_rows.append(grand_row)
 
         df_agg = pd.DataFrame(agg_rows)
-        csv_path = os.path.join(self.folder, f"Medical_Database_{self.patient_id}.csv")
         
         cols = ["Patient_ID", "Repetition", "Wave_Type", "Mode", "Similarity_Score", 
                 "Length_cm", "Area_cm2", "Diag1_cm", "Diag2_cm", "Diag_Ratio_Actual",
                 "E", "AR_flag", "AD", "B", "D_h", "D_v", "I_r", "I_s", "L", "S", "Total_Errors"]
         
         df_raw = df.reindex(columns=cols).fillna(0)
-        df_raw.to_csv(csv_path, index=False)
         
-        with open(csv_path, 'a') as f:
-            f.write("\n\n--- AGGREGATE STATISTICS ---\n")
-        df_agg.to_csv(csv_path, mode='a', index=False)
-        
-        return csv_path, df_agg, df_exec
+        return df_raw, df_agg, df_exec
+
 
 # ==========================================
-# 4. THE LAUNCHER 
+# 4. UI COMPONENTS (Info & Dashboard Windows)
+# ==========================================
+class InfoWindow(ctk.CTkToplevel):
+    def __init__(self, master):
+        super().__init__(master)
+        self.title("📖 System Instructions")
+        self.geometry("700x600")
+        self.grab_set() 
+        
+        ctk.CTkLabel(self, text="Medical Batch Hub - User Manual", font=ctk.CTkFont(size=22, weight="bold")).pack(pady=(20, 5))
+        ctk.CTkLabel(self, text="v1.0 Stable Release", text_color="gray", font=ctk.CTkFont(size=12)).pack(pady=(0, 10))
+
+        txt = ctk.CTkTextbox(self, width=650, height=420, font=("Helvetica", 13), wrap="word")
+        txt.pack(padx=20, pady=10)
+
+        manual_text = """--- USER MANUAL ---
+
+Welcome to the Medical Analysis Hub. This software is designed to quantify and track clinical motor control drawings via computer vision.
+
+[ 1. BATCH SETUP ]
+Create a folder for your patient and place all their scanned sheets inside. Click 'Select Patient FOLDER', assign a Patient ID, and click 'START BATCH'. The app will loop through all images automatically.
+
+[ 2. TAGGING & CALIBRATION VERSIONS ]
+For each scan, select the repetition and wave type. Most importantly, select the Sheet Version (v1, v2, or v3). 
+The app knows the exact physical length of the Reference Wave for each version:
+• v1: w1 (9.3cm), w2 (9.7cm), w3 (10.3cm), w4 (6.4cm)
+• v2: w1 (8.6cm), w2 (9.2cm), w3 (9.7cm), w4 (6.0cm)
+• v3: w1 (8.8cm), w2 (8.9cm), w3 (9.4cm), w4 (5.9cm)
+
+[ 3. THE 6-CLICK TRACE ]
+Phase 1 (Reference Wave): Click the START and END of the wave. The app instantly auto-calibrates the entire image using the lookup table above. Then, click the 4 outer vertices to form the parallelogram.
+Phase 2 (Dominant/Non-Dominant/Blind): Repeat the 6 clicks. The app will calculate Area, Length, Diagonals, and Hausdorff Shape Similarity against the Reference.
+
+[ 4. CLINICAL FLAGS (Keys 1-8) ]
+Use your keyboard (1 through 8) or click to toggle manual clinical observations:
+• AD: Abnormal Deviation
+• B: Blocking / Hesitation
+• D_h: Horizontal Distortion
+• D_v: Vertical Distortion
+• I_r: Irregular Rhythm
+• I_s: Inconsistent Speed
+• L: Lifting Pen
+• S: Tremor / Shaking
+Press [N] to Save and proceed.
+
+[ 5. EXPORTING DATA ]
+At the end of the batch, the Smart Dashboard will generate automated clinical insights and a formatted aggregate matrix. Click 'Save CSV Report' to choose where to save your final Excel-ready database!
+"""
+        txt.insert("0.0", manual_text)
+        txt.configure(state="disabled") 
+
+        ctk.CTkButton(self, text="Close", fg_color="#4b5563", hover_color="#374151", font=ctk.CTkFont(weight="bold"), command=self.destroy).pack(pady=(10, 20))
+
+class FinalDashboardWindow(ctk.CTkToplevel):
+    def __init__(self, master, patient_id, df_raw, df_agg, df_exec):
+        super().__init__(master)
+        self.patient_id = patient_id
+        self.df_raw = df_raw
+        self.df_agg = df_agg
+        self.title(f"Batch Complete - Patient {patient_id}")
+        self.geometry("900x750") 
+        self.grab_set()
+        
+        ctk.CTkLabel(self, text="CLINICAL BATCH DASHBOARD", font=ctk.CTkFont(size=22, weight="bold")).pack(pady=(15, 5))
+        
+        self.status_label = ctk.CTkLabel(self, text="Review your data below, then export to CSV.", text_color="#f59e0b", font=ctk.CTkFont(weight="bold"))
+        self.status_label.pack()
+        
+        txt = ctk.CTkTextbox(self, width=850, height=480, font=("Courier", 13))
+        txt.pack(padx=20, pady=15)
+        
+        insights = "--- SMART CLINICAL INSIGHTS ---\n\n"
+        if not df_exec.empty:
+            dom_sim = df_exec[df_exec['Mode'] == 'DOMINANT']['Similarity_Score'].mean()
+            nd_sim = df_exec[df_exec['Mode'] == 'NON-DOMINANT']['Similarity_Score'].mean()
+            blind_sim = df_exec[df_exec['Mode'] == 'BLIND']['Similarity_Score'].mean()
+            
+            if pd.notna(dom_sim) and pd.notna(nd_sim):
+                diff = dom_sim - nd_sim
+                insights += f"[*] MOTOR CONTROL: Dominant hand averaged {dom_sim:.1f}% vs Non-Dominant {nd_sim:.1f}% (Diff: {diff:+.1f}%).\n"
+            if pd.notna(blind_sim):
+                insights += f"[*] PROPRIOCEPTION: Blind execution averaged {blind_sim:.1f}% shape similarity.\n"
+
+            reps = sorted(df_exec['Repetition'].unique())
+            if len(reps) >= 2:
+                first_rep, last_rep = reps[0], reps[-1]
+                first_sim = df_exec[df_exec['Repetition'] == first_rep]['Similarity_Score'].mean()
+                last_sim = df_exec[df_exec['Repetition'] == last_rep]['Similarity_Score'].mean()
+                if pd.notna(first_sim) and pd.notna(last_sim):
+                    trend = "IMPROVED" if last_sim > first_sim else "DECREASED"
+                    insights += f"[*] TRAJECTORY: Overall similarity {trend} from {first_rep} ({first_sim:.1f}%) to {last_rep} ({last_sim:.1f}%).\n"
+
+            waves = df_exec['Wave_Type'].unique()
+            if len(waves) > 1:
+                wave_errs = df_exec.groupby('Wave_Type')['Total_Errors'].mean()
+                hardest_wave = wave_errs.idxmax()
+                max_err = wave_errs.max()
+                insights += f"[*] TASK DIFFICULTY: Wave '{hardest_wave}' was the most challenging (Avg {max_err:.1f} clinical errors).\n"
+        
+        table = "\n\n--- DETAILED AGGREGATE METRICS ---\n\n"
+        table += f"{'CATEGORY':<22} | {'SIM (%)':<8} | {'AREA':<7} | {'LENGTH':<8} | {'D_RATIO':<7} | {'ERRORS':<6}\n"
+        table += "-" * 75 + "\n"
+        
+        if not df_agg.empty:
+            for _, row in df_agg.iterrows():
+                mode = str(row['Mode']).replace('MEAN_', '')
+                sim = f"{row['Similarity_Score']:.1f}"
+                area = f"{row['Area_cm2']:.1f}"
+                length = f"{row['Length_cm']:.1f}"
+                d_rat = f"{row['Diag_Ratio_Actual']:.2f}"
+                errs = f"{row['Total_Errors']:.1f}"
+                
+                if mode == "GRAND_MEAN_TOTAL":
+                    table += "-" * 75 + "\n"
+                table += f"{mode:<22} | {sim:<8} | {area:<7} | {length:<8} | {d_rat:<7} | {errs:<6}\n"
+
+        txt.insert("0.0", insights + table)
+        txt.configure(state="disabled") 
+        
+        btn_frame = ctk.CTkFrame(self, fg_color="transparent")
+        btn_frame.pack(pady=10)
+
+        # 1. SAVE CSV BUTTON
+        ctk.CTkButton(btn_frame, text="📥 Save CSV Report", fg_color="#3b82f6", hover_color="#2563eb", width=180, height=40, font=ctk.CTkFont(weight="bold"), command=self.save_csv).pack(side="left", padx=10)
+        
+        # 2. NEW BATCH BUTTON (Looping)
+        ctk.CTkButton(btn_frame, text="🔄 Start New Batch", fg_color="#10b981", hover_color="#059669", width=180, height=40, font=ctk.CTkFont(weight="bold"), command=self.restart_app).pack(side="left", padx=10)
+
+        # 3. EXIT BUTTON
+        ctk.CTkButton(btn_frame, text="Exit Application", fg_color="red", hover_color="darkred", width=180, height=40, font=ctk.CTkFont(weight="bold"), command=lambda: [self.master.destroy(), sys.exit(0)]).pack(side="left", padx=10)
+
+    def save_csv(self):
+        file_path = filedialog.asksaveasfilename(
+            defaultextension=".csv",
+            initialfile=f"Medical_Database_Patient_{self.patient_id}.csv",
+            title="Save Patient Data",
+            filetypes=[("CSV files", "*.csv")]
+        )
+        
+        if file_path:
+            try:
+                self.df_raw.to_csv(file_path, index=False)
+                with open(file_path, 'a') as f:
+                    f.write("\n\n--- AGGREGATE STATISTICS ---\n")
+                self.df_agg.to_csv(file_path, mode='a', index=False)
+                self.status_label.configure(text=f"✅ Successfully saved to: {os.path.basename(file_path)}", text_color="green")
+            except Exception as e:
+                self.status_label.configure(text=f"❌ Error saving file: {e}", text_color="red")
+
+    def restart_app(self):
+        self.master.wants_restart = True
+        self.destroy()
+
+
+# ==========================================
+# 5. THE LAUNCHER 
 # ==========================================
 ctk.set_appearance_mode("System")
 ctk.set_default_color_theme("blue")
@@ -563,17 +645,21 @@ class MedicalLauncher(ctk.CTk):
     def __init__(self):
         super().__init__()
         self.title("Medical Batch Hub")
-        self.geometry("450x350")
+        self.geometry("450x420") 
         self.eval('tk::PlaceWindow . center')
         
         self.folderpath = None
         self.patient_id = 1
-        self.start_flag = False 
+        self.wants_restart = False 
         
-        ctk.CTkLabel(self, text="Batch Analysis Session", font=ctk.CTkFont(size=20, weight="bold")).pack(pady=(20, 10))
+        ctk.CTkLabel(self, text="Batch Analysis Session", font=ctk.CTkFont(size=20, weight="bold")).pack(pady=(20, 5))
+        
+        # TASTO INFO PROFESSIONALE
+        self.info_btn = ctk.CTkButton(self, text="ℹ️ Instructions", width=120, height=28, fg_color="#3b82f6", hover_color="#2563eb", font=ctk.CTkFont(size=12, weight="bold"), command=self.open_info)
+        self.info_btn.pack(pady=(0, 15))
 
-        self.folder_btn = ctk.CTkButton(self, text="1. Select Patient FOLDER", command=self.upload_folder)
-        self.folder_btn.pack(pady=(15, 5))
+        self.folder_btn = ctk.CTkButton(self, text="1. Select Patient FOLDER", fg_color="#3b82f6", hover_color="#2563eb", command=self.upload_folder)
+        self.folder_btn.pack(pady=(10, 5))
         self.folder_label = ctk.CTkLabel(self, text="No folder selected", text_color="gray")
         self.folder_label.pack(pady=(0, 20))
 
@@ -588,12 +674,29 @@ class MedicalLauncher(ctk.CTk):
         self.start_btn = ctk.CTkButton(self, text="2. START BATCH", fg_color="green", hover_color="darkgreen", command=self.trigger_start)
         self.start_btn.pack(pady=(30, 20))
 
+    def open_info(self):
+        info_window = InfoWindow(self)
+        self.wait_window(info_window)
+
     def upload_folder(self):
         foldername = filedialog.askdirectory(title="Select Patient Folder")
         if foldername:
             self.folderpath = foldername
+            # Il pulsante diventa Verde quando la cartella è selezionata
+            folder_name_only = os.path.basename(foldername)
+            self.folder_btn.configure(text=f"📂 {folder_name_only} (Change)", fg_color="#10b981", hover_color="#059669")
+            
             display = "..." + foldername[-30:] if len(foldername) > 30 else foldername
-            self.folder_label.configure(text=display)
+            self.folder_label.configure(text=f"Path: {display}", text_color="gray")
+
+    def reset_ui(self):
+        # Ripristina l'interfaccia quando si clicca "Start New Batch"
+        self.folderpath = None
+        self.wants_restart = False
+        self.folder_btn.configure(text="1. Select Patient FOLDER", fg_color="#3b82f6", hover_color="#2563eb")
+        self.folder_label.configure(text="No folder selected", text_color="gray")
+        self.patient_id += 1
+        self.id_label.configure(text=f"{self.patient_id:03d}")
 
     def inc_id(self):
         self.patient_id += 1
