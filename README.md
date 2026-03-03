@@ -35,9 +35,11 @@ You do not need to install Python.
 
 ### For macOS Users
 You do not need to install Python.
-1. Download the `MedicalAnalysisHub.app.zip` provided by the developer and extract it.
-2. **Crucial:** Move the `.app` file to your **Applications** folder or **Desktop** before opening it.
-3. **Bypassing Gatekeeper:** * Since this is a custom scientific tool, macOS will initially block it. 
+1. Download **[Waves Analysis Hub.zip](./Waves%20Analysis%20Hub.zip)**  
+   *(This file contains the macOS `.app` version of the software.)*
+2. Extract the `.zip` file — inside you will find `MedicalAnalysisHub.app`.
+3. **Crucial:** Move the `.app` file to your **Applications** folder or **Desktop** before opening it.
+4. **Bypassing Gatekeeper:**   * Since this is a custom scientific tool, macOS will initially block it. 
    * **Right-click** the app and select **Open**. You will get a warning, but you will now have the option to click **"Open Anyway"**.
    * *If macOS says the app is "damaged", it is just a strict security flag. Open your Mac's `Terminal` and run this command to clear the flag:*
      ```bash
