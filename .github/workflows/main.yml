@@ -24,7 +24,7 @@ jobs:
 
     - name: Build with PyInstaller
       run: |
-        python -m PyInstaller --noconfirm --windowed --name "MedicalBatchHub" --icon="wave.ico" --collect-all customtkinter app.py
+        python -m PyInstaller --noconfirm --windowed --name "MedicalBatchHub" --icon="wave.ico" --collect-all customtkinter app_tap_tap.py
     - name: Upload Artifact
       uses: actions/upload-artifact@v4
       with:
