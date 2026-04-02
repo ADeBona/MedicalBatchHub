@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 from matplotlib.figure import Figure
 from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
-from scipy.spatial.distance import directed_hausdorff
+from scipy.spatial.distance import directed_hausdorff, cdist
 import math
 import os
 import sys
@@ -83,13 +83,15 @@ class WaveSummaryWindow(ctk.CTkToplevel):
         content = f"--- REPORT: {wave_type} ({repetition}) ---\n\n"
         for r in results:
             content += f"[{r['Mode']}]\n"
-            content += f"  Shape Similarity : {r['Similarity_Score']}%\n"
-            content += f"  Length / Area    : {r['Length_cm']} cm / {r['Area_cm2']} cm2\n"
-            content += f"  Diagonals (d1/d2): {r['Diag1_cm']} cm / {r['Diag2_cm']} cm\n"
-            content += f"  Auto-Flags       : E={r['E']} | AR_flag={r['AR_flag']}\n"
-            content += f"  Manual-Flags     : AD={r['AD']} | B={r['B']} | Dh={r['D_h']} | Dv={r['D_v']}\n"
-            content += f"                   : Ir={r['I_r']} | Is={r['I_s']} | L={r['L']} | S={r['S']}\n"
-            content += f"  => TOTAL ERRORS  : {r['Total_Errors']}\n"
+            content += f"  Sim (Standard HD) : {r['Sim_HD']}%\n"
+            content += f"  Sim (Mean MHD)    : {r['Sim_MHD']}%\n"
+            content += f"  Sim (95th HD95)   : {r['Sim_HD95']}%\n"
+            content += f"  Length / Area     : {r['Length_cm']} cm / {r['Area_cm2']} cm2\n"
+            content += f"  Diagonals (d1/d2) : {r['Diag1_cm']} cm / {r['Diag2_cm']} cm\n"
+            content += f"  Auto-Flags        : E={r['E']} | AR_flag={r['AR_flag']}\n"
+            content += f"  Manual-Flags      : AD={r['AD']} | B={r['B']} | Dh={r['D_h']} | Dv={r['D_v']}\n"
+            content += f"                    : Ir={r['I_r']} | Is={r['I_s']} | L={r['L']} | S={r['S']}\n"
+            content += f"  => TOTAL ERRORS   : {r['Total_Errors']}\n"
             content += "-" * 48 + "\n"
         
         txt.insert("0.0", content)
@@ -120,8 +122,9 @@ class WaveSummaryWindow(ctk.CTkToplevel):
                 if m in wave_shapes:
                     pts = wave_shapes[m]
                     row = next((r for r in results if r["Mode"] == m), None)
-                    score = row["Similarity_Score"] if row else 0
-                    ax.scatter(pts[:,0], pts[:,1], color=colors[m], s=4, label=f"{m} ({score}%)")
+                    # Display HD95 in the plot legend as the primary robust metric
+                    score = row["Sim_HD95"] if row else 0
+                    ax.scatter(pts[:,0], pts[:,1], color=colors[m], s=4, label=f"{m} (HD95: {score}%)")
             
             legend = ax.legend(markerscale=3)
             for t in legend.get_texts(): t.set_color("black")
@@ -300,13 +303,35 @@ class MedicalAnalyzer:
     # ---------------------------------------------------------
     # PART B: THE MODERN CLINICAL CLICK TRACE UI
     # ---------------------------------------------------------
-    def compare_hausdorff(self, ref_pts, tar_pts):
-        if ref_pts is None or tar_pts is None: return 0.0
-        def scale_norm(p): return p / (np.std(p) + 1e-6)
-        p1, p2 = scale_norm(ref_pts), scale_norm(tar_pts)
-        dist = max(directed_hausdorff(p1, p2)[0], directed_hausdorff(p2, p1)[0])
-        return round(max(0.0, (1.0 - dist) * 100.0), 1)
+    def calculate_shape_metrics(self, ref_pts, tar_pts):
+        if ref_pts is None or tar_pts is None or len(ref_pts) == 0 or len(tar_pts) == 0:
+            return 0.0, 0.0, 0.0
 
+        # TORNIAMO ALLA NORMALIZZAZIONE OG CHE FUNZIONAVA!
+        # Scaliamo ogni onda su se stessa per valutare la FORMA pura.
+        def scale_norm(p): return p / (np.std(p) + 1e-6)
+        p1 = scale_norm(ref_pts)
+        p2 = scale_norm(tar_pts)
+
+        # 1. Standard Hausdorff (L'originale severo)
+        hd_val = max(directed_hausdorff(p1, p2)[0], directed_hausdorff(p2, p1)[0])
+
+        # 2. Matrice delle distanze per MHD e HD95
+        dists = cdist(p1, p2, metric='euclidean')
+        min_dists_1 = np.min(dists, axis=1)
+        min_dists_2 = np.min(dists, axis=0)
+
+        # 3. Modified Hausdorff (La media permissiva)
+        mhd_val = max(np.mean(min_dists_1), np.mean(min_dists_2))
+
+        # 4. HD95 (Il 95° Percentile clinico)
+        hd95_val = max(np.percentile(min_dists_1, 95), np.percentile(min_dists_2, 95))
+
+        # Scoring OG:
+        def to_score(val):
+            return round(max(0.0, (1.0 - val) * 100.0), 1)
+
+        return to_score(hd_val), to_score(mhd_val), to_score(hd95_val)
     def order_points_clockwise(self, pts):
         cx, cy = sum(p[0] for p in pts)/4, sum(p[1] for p in pts)/4
         return sorted(pts, key=lambda p: math.atan2(p[1] - cy, p[0] - cx))
@@ -449,17 +474,18 @@ class MedicalAnalyzer:
 
         mode = self.states[self.state_idx]
         l_cm, a_cm2, d1, d2 = self.live_meas["Len"], self.live_meas["Area"], self.live_meas["D1"], self.live_meas["D2"]
-        flag_e, flag_ar, hausdorff = 0, 0, 0.0
+        flag_e, flag_ar = 0, 0
+        hd, mhd, hd95 = 0.0, 0.0, 0.0
 
         if mode == "REFERENCE":
-            hausdorff = 100.0
+            hd, mhd, hd95 = 100.0, 100.0, 100.0
             manual_flags = {k: 0 for k in self.flag_keys} 
             total_manual = 0
         else:
             if self.real_ref_length_cm > 0 and abs((l_cm - self.real_ref_length_cm) / self.real_ref_length_cm) > 0.25: flag_e = 1
             if min(d1, d2) > 0 and (max(d1, d2) / min(d1, d2)) >= 1.8: flag_ar = 1
             if "REFERENCE" in self.wave_shapes and mode in self.wave_shapes:
-                hausdorff = self.compare_hausdorff(self.wave_shapes["REFERENCE"], self.wave_shapes[mode])
+                hd, mhd, hd95 = self.calculate_shape_metrics(self.wave_shapes["REFERENCE"], self.wave_shapes[mode])
             
             manual_flags = {k: self.ui_flags[k].get() for k in self.flag_keys}
             total_manual = sum(manual_flags.values())
@@ -468,7 +494,8 @@ class MedicalAnalyzer:
 
         self.results.append({
             "Patient_ID": self.patient_id, "Repetition": self.repetition, "Wave_Type": self.wave_type,
-            "Mode": mode, "Similarity_Score": hausdorff, "Length_cm": round(l_cm, 2), "Area_cm2": round(a_cm2, 2),
+            "Mode": mode, "Sim_HD": hd, "Sim_MHD": mhd, "Sim_HD95": hd95, 
+            "Length_cm": round(l_cm, 2), "Area_cm2": round(a_cm2, 2),
             "Diag1_cm": round(d1, 2), "Diag2_cm": round(d2, 2), "E": flag_e, "AR_flag": flag_ar,
             **manual_flags, "Total_Errors": total_err
         })
@@ -568,7 +595,7 @@ class BatchManager:
         df['Diag_Ratio_Actual'] = df.apply(safe_ratio, axis=1)
         df_exec = df[df['Mode'] != 'REFERENCE'].copy()
 
-        metrics = ['Similarity_Score', 'Area_cm2', 'Length_cm', 'Diag_Ratio_Actual', 'Total_Errors']
+        metrics = ['Sim_HD', 'Sim_MHD', 'Sim_HD95', 'Area_cm2', 'Length_cm', 'Diag_Ratio_Actual', 'Total_Errors']
         agg_rows = []
         
         if not df_exec.empty:
@@ -591,7 +618,7 @@ class BatchManager:
 
         df_agg = pd.DataFrame(agg_rows)
         
-        cols = ["Patient_ID", "Repetition", "Wave_Type", "Mode", "Similarity_Score", 
+        cols = ["Patient_ID", "Repetition", "Wave_Type", "Mode", "Sim_HD", "Sim_MHD", "Sim_HD95", 
                 "Length_cm", "Area_cm2", "Diag1_cm", "Diag2_cm", "Diag_Ratio_Actual",
                 "E", "AR_flag", "AD", "B", "D_h", "D_v", "I_r", "I_s", "L", "S", "Total_Errors"]
         
@@ -663,6 +690,9 @@ class FinalDashboardWindow(ctk.CTkToplevel):
         self.title(f"Batch Complete - Patient {patient_id}")
         self.geometry("900x750") 
         self.grab_set()
+        self.lift()                           
+        self.attributes("-topmost", True)
+        
         
         ctk.CTkLabel(self, text="CLINICAL BATCH DASHBOARD", font=ctk.CTkFont(size=22, weight="bold")).pack(pady=(15, 5))
         
@@ -672,11 +702,11 @@ class FinalDashboardWindow(ctk.CTkToplevel):
         txt = ctk.CTkTextbox(self, width=850, height=480, font=("Courier", 13))
         txt.pack(padx=20, pady=15)
         
-        insights = "--- SMART CLINICAL INSIGHTS ---\n\n"
+        insights = "--- SMART CLINICAL INSIGHTS (Using HD95) ---\n\n"
         if not df_exec.empty:
-            dom_sim = df_exec[df_exec['Mode'] == 'DOMINANT']['Similarity_Score'].mean()
-            nd_sim = df_exec[df_exec['Mode'] == 'NON-DOMINANT']['Similarity_Score'].mean()
-            blind_sim = df_exec[df_exec['Mode'] == 'BLIND']['Similarity_Score'].mean()
+            dom_sim = df_exec[df_exec['Mode'] == 'DOMINANT']['Sim_HD95'].mean()
+            nd_sim = df_exec[df_exec['Mode'] == 'NON-DOMINANT']['Sim_HD95'].mean()
+            blind_sim = df_exec[df_exec['Mode'] == 'BLIND']['Sim_HD95'].mean()
             
             if pd.notna(dom_sim) and pd.notna(nd_sim):
                 diff = dom_sim - nd_sim
@@ -687,8 +717,8 @@ class FinalDashboardWindow(ctk.CTkToplevel):
             reps = sorted(df_exec['Repetition'].unique())
             if len(reps) >= 2:
                 first_rep, last_rep = reps[0], reps[-1]
-                first_sim = df_exec[df_exec['Repetition'] == first_rep]['Similarity_Score'].mean()
-                last_sim = df_exec[df_exec['Repetition'] == last_rep]['Similarity_Score'].mean()
+                first_sim = df_exec[df_exec['Repetition'] == first_rep]['Sim_HD95'].mean()
+                last_sim = df_exec[df_exec['Repetition'] == last_rep]['Sim_HD95'].mean()
                 if pd.notna(first_sim) and pd.notna(last_sim):
                     trend = "IMPROVED" if last_sim > first_sim else "DECREASED"
                     insights += f"[*] TRAJECTORY: Overall similarity {trend} from {first_rep} ({first_sim:.1f}%) to {last_rep} ({last_sim:.1f}%).\n"
@@ -701,13 +731,15 @@ class FinalDashboardWindow(ctk.CTkToplevel):
                 insights += f"[*] TASK DIFFICULTY: Wave '{hardest_wave}' was the most challenging (Avg {max_err:.1f} clinical errors).\n"
         
         table = "\n\n--- DETAILED AGGREGATE METRICS ---\n\n"
-        table += f"{'CATEGORY':<22} | {'SIM (%)':<8} | {'AREA':<7} | {'LENGTH':<8} | {'D_RATIO':<7} | {'ERRORS':<6}\n"
+        table += f"{'CATEGORY':<22} | {'HD':<5} | {'MHD':<5} | {'HD95':<5} | {'AREA':<6} | {'LEN':<5} | {'DRAT':<5} | {'ERR':<4}\n"
         table += "-" * 75 + "\n"
         
         if not df_agg.empty:
             for _, row in df_agg.iterrows():
                 mode = str(row['Mode']).replace('MEAN_', '')
-                sim = f"{row['Similarity_Score']:.1f}"
+                hd = f"{row['Sim_HD']:.1f}"
+                mhd = f"{row['Sim_MHD']:.1f}"
+                hd95 = f"{row['Sim_HD95']:.1f}"
                 area = f"{row['Area_cm2']:.1f}"
                 length = f"{row['Length_cm']:.1f}"
                 d_rat = f"{row['Diag_Ratio_Actual']:.2f}"
@@ -715,7 +747,7 @@ class FinalDashboardWindow(ctk.CTkToplevel):
                 
                 if mode == "GRAND_MEAN_TOTAL":
                     table += "-" * 75 + "\n"
-                table += f"{mode:<22} | {sim:<8} | {area:<7} | {length:<8} | {d_rat:<7} | {errs:<6}\n"
+                table += f"{mode:<22} | {hd:<5} | {mhd:<5} | {hd95:<5} | {area:<6} | {length:<5} | {d_rat:<5} | {errs:<4}\n"
 
         txt.insert("0.0", insights + table)
         txt.configure(state="disabled") 
