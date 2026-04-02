@@ -1,8 +1,8 @@
 customtkinter
-opencv-python
+Pillow
+opencv-python-headless
+numpy
 pandas
 matplotlib
 scipy
-numpy
-pillow
 pyinstaller
