@@ -23,6 +23,8 @@ class ImageTagger(ctk.CTkToplevel):
         self.title(f"Tagging Image {current_idx}/{total_imgs}")
         self.geometry("500x650")
         self.grab_set() 
+        self.lift()                           
+        self.attributes("-topmost", True)     
         
         self.ver_val = ""
         self.rep_val = ""
@@ -538,6 +540,8 @@ class BatchManager:
             err.title("Error")
             err.geometry("300x150")
             err.grab_set()
+            err.lift()                        # <--- AGGIUNGI
+            err.attributes("-topmost", True)  # <--- AGGIUNGI
             ctk.CTkLabel(err, text=f"No images found in:\n{os.path.basename(self.folder)}", text_color="red").pack(pady=30)
             ctk.CTkButton(err, text="OK", command=err.destroy).pack()
             self.master.wait_window(err)
@@ -856,7 +860,7 @@ class MedicalLauncher(ctk.CTk):
             self.folder_label.configure(text="PLEASE SELECT A FOLDER FIRST!", text_color="red")
             return
             
-        self.withdraw()
+        self.iconify()
         self.update() 
         
         pid = f"{self.patient_id:03d}"
