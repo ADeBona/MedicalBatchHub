@@ -16,6 +16,18 @@ This software replaces manual ruler-and-paper measurements with a streamlined, d
 
 ## 🚀 How to Use
 
+```mermaid
+flowchart LR
+    A["Select patient folder"] --> B["Tag each scan<br/>version, repetition, wave"]
+    B --> C["STEP 1<br/>box each wave:<br/>reference, dominant,<br/>non-dominant, blind"]
+    C --> D["skeletonize ink"]
+    B --> E["STEP 2<br/>click length and<br/>parallelogram"]
+    D --> F["shape similarity<br/>HD, MHD, HD95"]
+    E --> G["length, area,<br/>diagonals, flags"]
+    F --> H["dashboard<br/>and CSV report"]
+    G --> H
+```
+
 ### The 2-Step Workflow
 1. **Launch & Select:** Open the app and click **Select Patient FOLDER**. Assign a Patient ID and start the batch.
 2. **Tagging:** For each scan, select the Test Version, Repetition, and Wave Type.
@@ -35,12 +47,12 @@ You do not need to install Python or know how to code to use this software. Ever
 👉 **[Download the Latest Version Here (Releases Page)](https://github.com/ADeBona/MedicalBatchHub/releases/latest)**
 
 ### For Windows Users
-1. Download `MedicalBatchHub_v2.0.1_Windows.zip` from the Releases page.
+1. Download `MedicalBatchHub_V2_Windows.zip` from the Releases page.
 2. Extract the entire folder to your PC.
-3. Open the folder and double-click `MedicalBatchHub.exe` to launch the app. *(Do not move the .exe outside of its folder).*
+3. Open the folder and double-click `MedicalBatchHub_V2_Win.exe` to launch the app. *(Do not move the .exe outside of its folder).*
 
 ### For macOS Users
-1. Download `MedicalBatchHub_v2.0.1_Mac.zip` from the Releases page.
+1. Download `MedicalBatchHub_V2.zip` from the Releases page.
 2. Extract the `.zip` file — inside you will find the `.app` file.
 3. Move the app to your **Applications** folder or **Desktop**.
 4. **Crucial macOS Security Step:** Because this is an unsigned scientific tool, Apple's Gatekeeper will block it on the first run. 
@@ -48,6 +60,16 @@ You do not need to install Python or know how to code to use this software. Ever
    * *If macOS says the app is "damaged", open your Mac's `Terminal` and run this command to clear the strict security flag:*
      ```bash
      xattr -cr /Applications/MedicalBatchHub_V2.app
+     ```
+     *(Adjust the path if you renamed the app or placed it elsewhere.)*
+
+### Running from source
+```bash
+pip install -r requirements.txt
+python3 app_v2.py
+```
+
+The GitHub Actions workflow (`.github/workflows/build.yml`) builds the Windows and macOS apps on every push to `main` and on version tags; the builds can be downloaded from the run's artifacts. `app_tap_tap.py` is the v1 source, kept for reference. The v1 macOS app is still available from the [v1.0.0 release](https://github.com/ADeBona/MedicalBatchHub/releases/tag/v1.0.0).
      ```
 
 ---
@@ -57,12 +79,15 @@ You do not need to install Python or know how to code to use this software. Ever
 The software relies on a deterministic Computer Vision pipeline rather than generative guessing. 
 
 * **Morphological Skeletonization:** Pen strokes are mathematically eroded to a 1-pixel-wide "skeleton" using iterative cross-shaped structuring elements. This ensures geometry is based purely on the movement trajectory, eliminating bias from pen thickness or pressure.
-* **Hausdorff Distance Similarity:** To calculate how closely a patient's drawing matches the perfect reference wave, the engine utilizes the Directed Hausdorff Distance algorithm:
-  $$h(A, B) = \max_{a \in A} \min_{b \in B} ||a - b||$$
-  Unlike average distance formulas, this strictly penalizes maximum deviations (such as sudden tremor spikes), making it highly sensitive to motor control loss.
+* **Hausdorff Distance Similarity:** To calculate how closely a patient's drawing matches the reference wave, both skeletons are centred and scaled by their own standard deviation, so that only the shape is compared. For the reference point set $A$ and the patient's point set $B$, with $d_A(a) = \min_{b \in B} \lVert a - b \rVert$ and $d_B(b) = \min_{a \in A} \lVert a - b \rVert$, three distances are computed:
+  * **HD** (Hausdorff): $\max\left(\max_{a} d_A(a),\ \max_{b} d_B(b)\right)$. It strictly penalizes the largest deviation (such as a sudden tremor spike), making it highly sensitive to motor control loss, and also to isolated stray marks.
+  * **MHD** (modified Hausdorff): the same with the mean in place of the maximum. It reflects the average deviation.
+  * **HD95**: the same with the 95th percentile in place of the maximum. It ignores the most extreme 5% of points and is used for the dashboard insights.
+
+  Each distance $d$ is reported as a similarity score of $\max(0,\ 1 - d) \times 100\%$. If a wave could not be extracted (empty box), the scores are left empty instead of 0%, so they do not lower the averages.
 
 ### Exported CSV Metrics:
-* **Shape Similarity:** (%) Calculated via Directed Hausdorff Distance.
+* **Shape Similarity:** `Sim_HD`, `Sim_MHD`, `Sim_HD95` (%), see above.
 * **Geometry:** Trajectory Length (cm), Area (cm²), and Diagonals (d1/d2).
 * **Clinical Errors (Auto):** Length Deviation (`E`) and Aspect Ratio (`AR_flag`).
 * **Clinical Errors (Manual):** `AD`, `B`, `D_h`, `D_v`, `I_r`, `I_s`, `L`, `S`.

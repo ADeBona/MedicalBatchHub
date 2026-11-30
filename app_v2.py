@@ -307,7 +307,7 @@ class MedicalAnalyzer:
     # ---------------------------------------------------------
     def calculate_shape_metrics(self, ref_pts, tar_pts):
         if ref_pts is None or tar_pts is None or len(ref_pts) == 0 or len(tar_pts) == 0:
-            return 0.0, 0.0, 0.0
+            return np.nan, np.nan, np.nan
 
         # TORNIAMO ALLA NORMALIZZAZIONE OG CHE FUNZIONAVA!
         # Scaliamo ogni onda su se stessa per valutare la FORMA pura.
@@ -477,7 +477,9 @@ class MedicalAnalyzer:
         mode = self.states[self.state_idx]
         l_cm, a_cm2, d1, d2 = self.live_meas["Len"], self.live_meas["Area"], self.live_meas["D1"], self.live_meas["D2"]
         flag_e, flag_ar = 0, 0
-        hd, mhd, hd95 = 0.0, 0.0, 0.0
+        # NaN, not 0, when a shape could not be extracted (empty ROI), so a
+        # missing measurement is not averaged in as 0% similarity.
+        hd, mhd, hd95 = np.nan, np.nan, np.nan
 
         if mode == "REFERENCE":
             hd, mhd, hd95 = 100.0, 100.0, 100.0
@@ -532,7 +534,9 @@ class BatchManager:
         for ext in valid_exts:
             self.image_files.extend(glob.glob(os.path.join(self.folder, ext)))
             
-        self.image_files = list(set(self.image_files))
+        # set() removes duplicates on case-insensitive file systems (*.jpg and
+        # *.JPG match the same file); sorting keeps the order stable.
+        self.image_files = sorted(set(self.image_files))
             
     def run_batch(self):
         if not self.image_files:
@@ -626,7 +630,10 @@ class BatchManager:
                 "Length_cm", "Area_cm2", "Diag1_cm", "Diag2_cm", "Diag_Ratio_Actual",
                 "E", "AR_flag", "AD", "B", "D_h", "D_v", "I_r", "I_s", "L", "S", "Total_Errors"]
         
-        df_raw = df.reindex(columns=cols).fillna(0)
+        sim_cols = ["Sim_HD", "Sim_MHD", "Sim_HD95"]
+        df_raw = df.reindex(columns=cols)
+        other_cols = [c for c in cols if c not in sim_cols]
+        df_raw[other_cols] = df_raw[other_cols].fillna(0)
         
         return df_raw, df_agg, df_exec
 
