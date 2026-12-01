@@ -2,6 +2,7 @@
 
 [![Release](https://img.shields.io/badge/Release-v2.0.1-success)](#) 
 [![Platform](https://img.shields.io/badge/Platform-macOS%20%7C%20Windows-blue)](#)
+[![License](https://img.shields.io/badge/License-MIT-green)](LICENSE)
 
 A fully automated, offline computer vision tool built to analyze, quantify, and track clinical motor control drawings (wave shapes). 
 
@@ -92,3 +93,7 @@ The software relies on a deterministic Computer Vision pipeline rather than gene
 * **Clinical Errors (Auto):** Length Deviation (`E`) and Aspect Ratio (`AR_flag`).
 * **Clinical Errors (Manual):** `AD`, `B`, `D_h`, `D_v`, `I_r`, `I_s`, `L`, `S`.
 * **Total Errors:** A cumulative severity score per execution.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
